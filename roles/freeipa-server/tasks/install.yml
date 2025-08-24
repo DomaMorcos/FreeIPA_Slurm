@@ -1,0 +1,22 @@
+---
+- name: Check if IPA server is installed
+  stat:
+    path: /etc/ipa/default.conf
+  register: ipa_installed
+
+- name: Install FreeIPA server using collection role
+  include_role:
+    name: freeipa.ansible_freeipa.ipaserver
+  vars:
+    state: present
+  when: not ipa_installed.stat.exists
+
+- name: Wait for IPA services
+  uri:
+    url: "https://{{ ipaserver_hostname }}/ipa/ui/"
+    validate_certs: no
+  register: ipa_web
+  until: ipa_web.status == 200
+  retries: 30
+  delay: 10
+  when: not ipa_installed.stat.exists

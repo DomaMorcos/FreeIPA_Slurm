@@ -1,0 +1,20 @@
+---
+- name: Install IPA server packages
+  dnf:
+    name: "{{ ipa_server_packages }}"
+    state: present
+
+- name: Open firewall ports
+  firewalld:
+    port: "{{ item }}"
+    permanent: yes
+    state: enabled
+    immediate: yes
+  loop: "{{ ipa_server_ports }}"
+
+- name: Include installation tasks
+  include_tasks: install.yml
+
+- name: Include DNS configuration tasks
+  include_tasks: dns.yml
+  when: ipaserver_setup_dns | default(false)

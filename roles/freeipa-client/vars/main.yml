@@ -1,0 +1,4 @@
+---
+ipa_client_packages:
+  - ipa-client
+  - sssd-common

@@ -1,9 +1,0 @@
----
-- name: Install FreeIPA master
-  hosts: ipa_server
-  become: true
-  collections:
-    - freeipa.ansible_freeipa
-  roles:
-    - role: freeipa.ansible_freeipa.ipaserver
-      state: present

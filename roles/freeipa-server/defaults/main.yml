@@ -1,0 +1,4 @@
+---
+# Default values that can be overridden
+ipaserver_setup_dns: true
+ipaserver_auto_forwarders: true

@@ -1,0 +1,7 @@
+---
+common_packages:
+  - vim
+  - wget
+  - bind-utils
+  - chrony
+  - python3

@@ -1,9 +1,23 @@
 ---
-# Server role specific vars
-ipaserver_setup_dns: yes
-ipaserver_auto_forwarders: yes
-ipaserver_auto_reverse: yes
-ipaserver_setup_firewalld: yes
-ipaserver_install_packages: yes
-# Optionally pin interfaces or additional args:
-# ipaserver_additional_packages: []
+# IPA Server Configuration
+ipaserver_domain: "{{ ipa_domain }}"
+ipaserver_realm: "{{ ipa_realm }}"
+ipaserver_hostname: "{{ ipa_server_fqdn }}"
+ipaserver_setup_dns: true
+ipaserver_auto_forwarders: true
+ipaserver_forwarders: "{{ dns_forwarders }}"
+ipaserver_auto_reverse: true
+ipaserver_allow_zone_overlap: true
+
+# Keep only the firewall ports
+ipa_server_ports:
+  - 80/tcp
+  - 443/tcp
+  - 389/tcp
+  - 636/tcp
+  - 88/tcp
+  - 88/udp
+  - 464/tcp
+  - 464/udp
+  - 53/tcp
+  - 53/udp

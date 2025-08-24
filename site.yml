@@ -1,6 +1,24 @@
 ---
-# Master playbook imports modular playbooks
-- import_playbook: playbooks/prep.yml
-- import_playbook: playbooks/server.yml
-- import_playbook: playbooks/clients.yml
-- import_playbook: playbooks/identities.yml
+- name: Apply common configuration
+  hosts: all
+  become: yes
+  roles:
+    - common
+
+- name: Install FreeIPA Server
+  hosts: ipa_server
+  become: yes
+  roles:
+    - freeipa-server
+
+- name: Configure FreeIPA Clients
+  hosts: ipa_clients
+  become: yes
+  roles:
+    - freeipa-client
+
+- name: Create HPC Users and Groups
+  hosts: ipa_server
+  become: yes
+  roles:
+    - freeipa-users

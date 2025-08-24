@@ -1,0 +1,19 @@
+---
+- name: Check if client is enrolled
+  stat:
+    path: /etc/ipa/default.conf
+  register: client_enrolled
+
+- name: Join to IPA domain using collection role
+  include_role:
+    name: freeipa.ansible_freeipa.ipaclient
+  vars:
+    state: present
+  when: not client_enrolled.stat.exists
+
+- name: Restart SSSD after enrollment
+  systemd:
+    name: sssd
+    state: restarted
+    enabled: yes
+  when: not client_enrolled.stat.exists

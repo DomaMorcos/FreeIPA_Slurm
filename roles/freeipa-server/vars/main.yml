@@ -1,0 +1,4 @@
+---
+ipa_server_packages:
+  - ipa-server
+  - ipa-server-dns

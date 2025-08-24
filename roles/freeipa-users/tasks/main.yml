@@ -1,0 +1,6 @@
+---
+- name: Include groups tasks
+  include_tasks: groups.yml
+
+- name: Include users tasks
+  include_tasks: users.yml

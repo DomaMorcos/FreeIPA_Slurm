@@ -1,0 +1,16 @@
+---
+hpc_users:
+  - name: hpcuser1
+    first: "HPC"
+    last: "User1" 
+    email: "hpcuser1@hpc.lab"
+    password: "TempPass123"
+  - name: hpcuser2
+    first: "HPC"
+    last: "User2"
+    email: "hpcuser2@hpc.lab" 
+    password: "TempPass123"
+
+hpc_groups:
+  - name: hpc-users
+    description: "HPC Users Group"

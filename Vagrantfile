@@ -8,23 +8,24 @@ Vagrant.configure("2") do |config|
 
   NODES.each_with_index do |vm, idx|
     config.vm.define vm[:name] do |node|
-      node.vm.box       = IMAGE
-      node.vm.hostname  = "#{vm[:name]}.ipa.test"
+      node.vm.box = IMAGE
+      node.vm.hostname = "#{vm[:name]}.hpc.lab"
       node.vm.network "private_network", ip: vm[:ip]
+      
       node.vm.provider :virtualbox do |vb|
-        vb.memory = vm[:mem]; vb.cpus = 2
+        vb.memory = vm[:mem]
+        vb.cpus = 2
+        vb.name = "hpc-#{vm[:name]}"
       end
-      node.vm.boot_timeout = 0
 
-      # Run Ansible once after last VM is up
       if idx == NODES.length - 1
         node.vm.provision :ansible do |ansible|
           ansible.playbook = "site.yml"
-          ansible.limit    = "all"
-          ansible.verbose  = "v"
+          ansible.limit = "all"
+          ansible.verbose = "v"
           ansible.groups = {
-            "ipa_server"  => ["mgmt"],
-            "ipa_clients" => ["mgmt","compute1","compute2"]
+            "ipa_server" => ["mgmt"],
+            "ipa_clients" => ["compute1", "compute2"]
           }
         end
       end

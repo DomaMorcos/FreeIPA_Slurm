@@ -1,0 +1,29 @@
+---
+- name: Wait for IPA server to be ready
+  pause:
+    seconds: 30
+  when: not ipa_installed.stat.exists
+
+- name: Authenticate as admin for DNS operations
+  shell: echo "{{ ipaadmin_password }}" | kinit admin
+  no_log: true
+
+- name: Add DNS A records for compute nodes
+  shell: |
+    ipa dnsrecord-add {{ ipa_domain }}. compute1 --a-rec=192.168.56.11
+  ignore_errors: yes
+
+- name: Add DNS A records for compute nodes
+  shell: |
+    ipa dnsrecord-add {{ ipa_domain }}. compute2 --a-rec=192.168.56.12
+  ignore_errors: yes
+
+- name: Add reverse DNS records
+  shell: |
+    ipa dnsrecord-add 56.168.192.in-addr.arpa. 11 --ptr-rec=compute1.{{ ipa_domain }}.
+  ignore_errors: yes
+
+- name: Add reverse DNS records
+  shell: |
+    ipa dnsrecord-add 56.168.192.in-addr.arpa. 12 --ptr-rec=compute2.{{ ipa_domain }}.
+  ignore_errors: yes

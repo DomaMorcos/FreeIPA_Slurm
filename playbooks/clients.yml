@@ -1,9 +1,0 @@
----
-- name: Enroll FreeIPA clients
-  hosts: ipa_clients:!ipa_server
-  become: true
-  collections:
-    - freeipa.ansible_freeipa
-  roles:
-    - role: freeipa.ansible_freeipa.ipaclient
-      state: present

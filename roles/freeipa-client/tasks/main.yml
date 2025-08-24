@@ -1,0 +1,14 @@
+---
+- name: Install IPA client packages
+  dnf:
+    name: "{{ ipa_client_packages }}"
+    state: present
+
+- name: Wait for IPA server
+  wait_for:
+    host: "{{ ipa_server_ip }}"
+    port: 443
+    timeout: 300
+
+- name: Include join tasks
+  include_tasks: join.yml
