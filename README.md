@@ -1,5 +1,12 @@
 # FreeIPA HPC Lab with Ansible
 
+### A quick note regarding provisioning:
+
+The Vagrantfile is configured so that all VMs are created first, and then Ansible runs once at the end with limit = "all".
+
+This means provisioning happens in parallel across all nodes, rather than sequentially, which speeds up  the setup .
+
+
 ![alt text](image.png)
 
 ![alt text](image-1.png)
