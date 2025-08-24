@@ -1,0 +1,6 @@
+---
+- name: Prep all nodes (packages, hosts, basic config)
+  hosts: all
+  become: true
+  roles:
+    - prep

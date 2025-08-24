@@ -1,0 +1,9 @@
+---
+# Server role specific vars
+ipaserver_setup_dns: yes
+ipaserver_auto_forwarders: yes
+ipaserver_auto_reverse: yes
+ipaserver_setup_firewalld: yes
+ipaserver_install_packages: yes
+# Optionally pin interfaces or additional args:
+# ipaserver_additional_packages: []

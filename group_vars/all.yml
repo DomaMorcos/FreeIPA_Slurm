@@ -1,0 +1,21 @@
+---
+# Shared core variables (use Ansible Vault for real passwords)
+ipaadmin_password: "AdminPass123"        # Kerberos admin principal (admin)
+ipadm_password: "DirectoryPass123"       # Directory Manager password
+
+ipaserver_domain: "ipa.test"
+ipaserver_realm: "IPA.TEST"
+
+# Cluster host definitions for bootstrap (/etc/hosts + hostnames)
+cluster_hosts:
+  - { name: mgmt,     ip: 192.168.56.10, fqdn: mgmt.ipa.test }
+  - { name: compute1, ip: 192.168.56.11, fqdn: compute1.ipa.test }
+  - { name: compute2, ip: 192.168.56.12, fqdn: compute2.ipa.test }
+
+# Users / groups
+hpc_group: "hpcusers"
+hpc_sudo_rule: "hpcusers_all_nopasswd"
+hpc_users:
+  - { name: "hpcuser1", first: "HPC",  last: "User1",  password: "TempPass123" }
+  - { name: "hpcuser2", first: "HPC",  last: "User2",  password: "TempPass123" }
+  - { name: "testuser", first: "Test", last: "User",   password: "TempPass123" }

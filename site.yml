@@ -1,0 +1,6 @@
+---
+# Master playbook imports modular playbooks
+- import_playbook: playbooks/prep.yml
+- import_playbook: playbooks/server.yml
+- import_playbook: playbooks/clients.yml
+- import_playbook: playbooks/identities.yml
