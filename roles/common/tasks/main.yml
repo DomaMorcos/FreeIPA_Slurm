@@ -13,6 +13,13 @@
     dest: /etc/hosts
     backup: yes
 
+- name: Install EPEL repository
+  dnf:
+    name: epel-release
+    state: present
+
+
+
 - name: Install common packages
   dnf:
     name: "{{ common_packages }}"

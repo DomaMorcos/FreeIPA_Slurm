@@ -25,7 +25,10 @@ Vagrant.configure("2") do |config|
           ansible.verbose = "v"
           ansible.groups = {
             "ipa_server" => ["mgmt"],
-            "ipa_clients" => ["compute1", "compute2"]
+            "ipa_clients" => ["compute1", "compute2"],
+            "slurmservers" => ["mgmt"],
+            "slurmexechosts" => ["compute1", "compute2"],
+            "slurm:children" => ["slurmservers", "slurmexechosts"]
           }
         end
       end

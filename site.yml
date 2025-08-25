@@ -22,3 +22,10 @@
   become: yes
   roles:
     - freeipa-users
+
+
+- name: Install and Configure Slurm
+  hosts: slurm
+  become: yes
+  roles:
+    - galaxyproject.slurm

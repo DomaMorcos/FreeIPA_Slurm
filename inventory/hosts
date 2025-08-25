@@ -5,6 +5,17 @@ mgmt.hpc.lab ansible_host=192.168.56.10
 compute1.hpc.lab ansible_host=192.168.56.11
 compute2.hpc.lab ansible_host=192.168.56.12
 
+[slurmservers]
+mgmt.hpc.lab
+
+[slurmexechosts]
+compute1.hpc.lab
+compute2.hpc.lab
+
+[slurm:children]
+slurmservers
+slurmexechosts
+
 [all:vars]
 ansible_user=vagrant
 ansible_ssh_private_key_file=~/.vagrant.d/insecure_private_key
