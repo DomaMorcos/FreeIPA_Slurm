@@ -1,0 +1,74 @@
+---
+# Complete Slurm automation with munge key generation
+
+- name: Install EPEL repository
+  dnf:
+    name: epel-release
+    state: present
+
+- name: Install munge package
+  dnf:
+    name: munge
+    state: present
+
+- name: Generate munge key on controller
+  command: /usr/sbin/create-munge-key
+  args:
+    creates: /etc/munge/munge.key
+  when: "'slurmservers' in group_names"
+
+- name: Read munge key from controller
+  slurp:
+    src: /etc/munge/munge.key
+  register: munge_key_content
+  when: "'slurmservers' in group_names"
+
+- name: Set munge key fact
+  set_fact:
+    munge_key_data: "{{ hostvars[groups['slurmservers'][0]]['munge_key_content']['content'] }}"
+  when: "'slurmexechosts' in group_names"
+
+- name: Create munge directory
+  file:
+    path: /etc/munge
+    owner: munge
+    group: munge
+    mode: '0700'
+    state: directory
+
+- name: Install munge key on compute nodes
+  copy:
+    content: "{{ munge_key_data | b64decode }}"
+    dest: /etc/munge/munge.key
+    owner: munge
+    group: munge
+    mode: '0400'
+  when: "'slurmexechosts' in group_names"
+
+- name: Start and enable munge service
+  systemd:
+    name: munge
+    state: started
+    enabled: yes
+
+- name: Create home directories for HPC users
+  file:
+    path: "/home/{{ item.name }}"
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: '0755'
+    state: directory
+  loop: "{{ hpc_users }}"
+  when: "'slurmservers' in group_names"
+
+- name: Create home directories on compute nodes
+  file:
+    path: "/home/{{ item.name }}"
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: '0755'
+    state: directory
+  loop: "{{ hpc_users }}"
+  when: "'slurmexechosts' in group_names"
+
+# DON'T include access control here - it runs post-Galaxy role deployment

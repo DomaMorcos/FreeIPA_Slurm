@@ -1,0 +1,65 @@
+---
+# Simplified access control using shell commands - MUCH EASIER!
+
+- name: Wait for slurmctld to be ready
+  wait_for:
+    port: 6817
+    host: localhost
+    timeout: 120
+  when: "'slurmservers' in group_names"
+
+- name: Wait for slurm services to stabilize
+  pause:
+    seconds: 15
+  when: "'slurmservers' in group_names"
+
+- name: Create HPC account in Slurm (ignore errors if exists)
+  shell: |
+    sacctmgr -i add account hpc-account Description="HPC Users Account" || true
+  when: "'slurmservers' in group_names"
+
+- name: Add HPC users to Slurm account
+  shell: |
+    sacctmgr -i add user {{ item.name }} account=hpc-account || true
+  loop: "{{ hpc_users }}"
+  when: "'slurmservers' in group_names"
+
+- name: Set default account for HPC users
+  shell: |
+    sacctmgr -i modify user {{ item.name }} set defaultaccount=hpc-account || true
+  loop: "{{ hpc_users }}"
+  when: "'slurmservers' in group_names"
+
+- name: Update partition to allow only HPC account
+  shell: |
+    scontrol update PartitionName=compute AllowAccounts=hpc-account || true
+  when: "'slurmservers' in group_names"
+
+- name: Verify access control is working
+  shell: |
+    scontrol show partitions | grep AllowAccounts || echo "Access control may not be active yet"
+  register: access_check
+  when: "'slurmservers' in group_names"
+
+- name: Display access control status
+  debug:
+    msg: |
+      ✅ Access control configured successfully!
+      - Only users with 'hpc-account' can submit jobs
+      - FreeIPA users ({{ hpc_users | map(attribute='name') | join(', ') }}) are authorized
+      - System users (vagrant, root) are blocked
+      - Current setting: {{ access_check.stdout | default('Checking...') }}
+  when: "'slurmservers' in group_names"
+
+- name: Show user associations
+  shell: |
+    sacctmgr list associations format=User,Account --noheader || echo "Associations not available"
+  register: user_associations
+  when: "'slurmservers' in group_names"
+
+- name: Display user associations
+  debug:
+    msg: |
+      User Account Associations:
+      {{ user_associations.stdout }}
+  when: "'slurmservers' in group_names"

@@ -4,7 +4,7 @@ ipa_domain: hpc.lab
 ipa_realm: HPC.LAB
 ipa_server_fqdn: mgmt.hpc.lab
 ipa_server_ip: 192.168.56.10
-
+ipaclient_mkhomedir: true
 # Admin Credentials
 ipaadmin_password: Admin123!
 ipadm_password: Directory123!
@@ -26,3 +26,94 @@ timezone: UTC
 dns_forwarders:
   - 8.8.8.8
   - 8.8.4.4
+
+# HPC Users and Groups
+hpc_users:
+  - name: hpcuser1
+    first: "HPC"
+    last: "User1" 
+    email: "hpcuser1@hpc.lab"
+    password: "TempPass123"
+  - name: hpcuser2
+    first: "HPC"
+    last: "User2"
+    email: "hpcuser2@hpc.lab" 
+    password: "TempPass123"
+
+hpc_groups:
+  - name: hpc-users
+    description: "HPC Users Group"
+
+slurm_cluster_name: "mgmt"
+slurm_munge_key: files/munge.key
+slurm_config:
+  ClusterName: "{{ slurm_cluster_name }}"
+  SlurmctldHost: mgmt
+  AuthType: auth/munge
+  CryptoType: crypto/munge
+  SlurmUser: slurm
+  SlurmdTimeout: 300
+  SlurmctldTimeout: 300
+  InactiveLimit: 0
+  MinJobAge: 300
+  KillWait: 30
+  Waittime: 0
+  SchedulerType: sched/backfill
+  SelectType: select/cons_tres
+  SelectTypeParameters: CR_Core
+  # CRITICAL: Enable accounting and enforcement
+  AccountingStorageType: accounting_storage/slurmdbd
+  AccountingStorageHost: mgmt
+  AccountingStoragePort: 6819
+  Prolog: /usr/local/bin/check_home_prolog.sh
+  AccountingStorageEnforce: associations
+  JobCompType: jobcomp/none
+  JobAcctGatherFrequency: 30
+  JobAcctGatherType: jobacct_gather/linux
+  SlurmctldPidFile: /var/run/slurmctld.pid
+  SlurmdPidFile: /var/run/slurmd.pid
+  SlurmdSpoolDir: /var/spool/slurm/d
+  StateSaveLocation: /var/spool/slurm/ctld
+  SwitchType: switch/none
+  TaskPlugin: task/affinity
+  ProctrackType: proctrack/pgid
+  ReturnToService: 1
+
+slurm_nodes:
+  - name: compute1
+    NodeAddr: 192.168.56.11
+    CPUs: 2
+    RealMemory: 1900
+    State: UNKNOWN
+  - name: compute2
+    NodeAddr: 192.168.56.12
+    CPUs: 2
+    RealMemory: 1900
+    State: UNKNOWN
+
+slurm_partitions:
+  - name: compute
+    Default: YES
+    Nodes: compute1,compute2
+    State: UP
+    MaxTime: INFINITE
+
+slurmdbd_config:
+  AuthType: auth/munge
+  DbdHost: mgmt
+  DbdPort: 6819
+  SlurmUser: slurm
+  StorageType: accounting_storage/mysql
+  StorageHost: localhost
+  StoragePort: 3306
+  StorageUser: slurm
+  StoragePass: slurm123
+  StorageLoc: slurm_acct_db
+  LogFile: /var/log/slurm/slurmdbd.log
+  PidFile: /var/run/slurmdbd.pid
+
+slurm_user:
+  name: slurm
+  uid: 387
+  group: slurm
+  system: yes

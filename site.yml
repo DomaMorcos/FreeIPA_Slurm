@@ -11,6 +11,25 @@
   roles:
     - freeipa-server
 
+- name: Verify FreeIPA server is running
+  hosts: ipa_server
+  become: yes
+  tasks:
+    - name: Check IPA service status
+      command: ipactl status
+      register: ipa_status
+      changed_when: false
+
+    - name: Assert IPA is running
+      assert:
+        that:
+          - "'Directory Service: RUNNING' in ipa_status.stdout"
+          - "'krb5kdc Service: RUNNING' in ipa_status.stdout"
+          - "'kadmin Service: RUNNING' in ipa_status.stdout"
+          - "'named Service: RUNNING' in ipa_status.stdout"
+          - "'httpd Service: RUNNING' in ipa_status.stdout"
+        fail_msg: "FreeIPA server is not running correctly!"
+
 - name: Configure FreeIPA Clients
   hosts: ipa_clients
   become: yes
@@ -23,9 +42,237 @@
   roles:
     - freeipa-users
 
-
-- name: Install and Configure Slurm
-  hosts: slurm
+- name: Verify FreeIPA client enrollment
+  hosts: ipa_clients
   become: yes
+  tasks:
+    - name: Check SSSD status
+      command: systemctl is-active sssd
+      register: sssd_status
+      changed_when: false
+
+    - name: Assert SSSD is active
+      assert:
+        that:
+          - sssd_status.stdout == "active"
+        fail_msg: "SSSD is not active on client!"
+
+    - name: Check FreeIPA user1 lookup
+      command: getent passwd hpcuser1
+      register: ipa_user1
+      changed_when: false
+
+    - name: Assert FreeIPA user1 exists
+      assert:
+        that:
+          - ipa_user1.stdout is search("hpcuser1")
+        fail_msg: "hpcuser1 not found on client!"
+
+    - name: Check FreeIPA user2 lookup
+      command: getent passwd hpcuser2
+      register: ipa_user2
+      changed_when: false
+
+    - name: Assert FreeIPA user2 exists
+      assert:
+        that:
+          - ipa_user2.stdout is search("hpcuser2")
+        fail_msg: "hpcuser2 not found on client!"
+
+- name: Debug Check if FreeIPA user home directories are created
+  hosts: ipa_clients
+  become: yes
+  tasks:
+    - name: Check if home directory exists for hpcuser1
+      stat:
+        path: /home/hpcuser1
+      register: hpcuser1_home
+
+    - name: Check if home directory exists for hpcuser2
+      stat:
+        path: /home/hpcuser2
+      register: hpcuser2_home
+
+    - name: Debug home directory status for hpcuser1
+      debug:
+        msg: "Home directory for hpcuser1 exists: {{ hpcuser1_home.stat.exists }}"
+
+    - name: Debug home directory status for hpcuser2
+      debug:
+        msg: "Home directory for hpcuser2 exists: {{ hpcuser2_home.stat.exists }}"
+
+# --- SLURM SECTION STARTS HERE ---
+
+- name: Install and configure MariaDB for Slurm accounting
+  hosts: slurmservers
+  become: yes
+  vars:
+    mariadb_root_password: "MyRootPass123"
+    slurm_db_name: "slurm_acct_db"
+    slurm_db_user: "slurm"
+    slurm_db_pass: "slurm123"
+  tasks:
+    - name: Ensure python3-PyMySQL is installed on target
+      dnf:
+        name: python3-PyMySQL
+        state: present
+
+    - name: Install MariaDB server and client
+      dnf:
+        name:
+          - mariadb-server
+          - mariadb
+        state: present
+
+    - name: Start and enable MariaDB service
+      systemd:
+        name: mariadb
+        state: started
+        enabled: yes
+
+    - name: Set MariaDB root password (if not already set)
+      community.mysql.mysql_user:
+        name: root
+        host_all: true
+        password: "{{ mariadb_root_password }}"
+        login_unix_socket: /var/lib/mysql/mysql.sock
+        check_implicit_admin: true
+        state: present
+      ignore_errors: true
+
+    - name: Ensure Slurm accounting database exists
+      community.mysql.mysql_db:
+        name: "{{ slurm_db_name }}"
+        state: present
+        login_user: root
+        login_password: "{{ mariadb_root_password }}"
+
+    - name: Ensure Slurm DB user exists and has privileges
+      community.mysql.mysql_user:
+        name: "{{ slurm_db_user }}"
+        password: "{{ slurm_db_pass }}"
+        priv: "{{ slurm_db_name }}.*:ALL"
+        host: localhost
+        state: present
+        login_user: root
+        login_password: "{{ mariadb_root_password }}"
+
+    - name: Ensure MySQL Python package is installed (for Ansible control)
+      pip:
+        name: PyMySQL
+      delegate_to: localhost
+      become: false
+      when: ansible_facts['os_family'] == "RedHat"
+
+- name: Debug slurm_config
+  hosts: slurmservers
+  tasks:
+    - debug:
+        var: slurm_config
+
+- name: Install Slurm Prolog script to check home directory
+  hosts: all
+  become: yes
+  tasks:
+    - name: Install Slurm Prolog script to check home directory
+      copy:
+        dest: /usr/local/bin/check_home_prolog.sh
+        mode: '0755'
+        owner: root
+        group: root
+        content: |
+          #!/bin/bash
+          # Reject job if home directory does not exist
+          if [ ! -d "$HOME" ]; then
+            echo "ERROR: Home directory $HOME does not exist. Please login once to create it."
+            exit 1
+          fi
+          exit 0
+
+- name: Install and configure Slurm controller + DBD
+  hosts: slurmservers
+  become: yes
+  vars:
+    slurm_roles: ['controller', 'dbd']
   roles:
     - galaxyproject.slurm
+
+- name: Install and configure Slurm execution hosts
+  hosts: slurmexechosts
+  become: yes
+  vars:
+    slurm_roles: ['exec']
+  roles:
+    - galaxyproject.slurm
+
+- name: Restart Slurm services on controller
+  hosts: slurmservers
+  become: yes
+  tasks:
+    - name: Restart slurmctld
+      systemd:
+        name: slurmctld
+        state: restarted
+        enabled: yes
+
+    - name: Restart slurmdbd
+      systemd:
+        name: slurmdbd
+        state: restarted
+        enabled: yes
+
+- name: Restart Slurm services on compute nodes
+  hosts: slurmexechosts
+  become: yes
+  tasks:
+    - name: Restart slurmd
+      systemd:
+        name: slurmd
+        state: restarted
+        enabled: yes
+
+- name: Verify Slurm services (controller)
+  hosts: slurmservers
+  become: yes
+  tasks:
+    - name: Check slurmctld status
+      command: systemctl is-active slurmctld
+      register: slurmctld_status
+      changed_when: false
+
+    - name: Assert slurmctld is active
+      assert:
+        that:
+          - slurmctld_status.stdout == "active"
+        fail_msg: "slurmctld is not running!"
+
+- name: Verify Slurm services (compute nodes)
+  hosts: slurmexechosts
+  become: yes
+  tasks:
+    - name: Check slurmd status
+      command: systemctl is-active slurmd
+      register: slurmd_status
+      changed_when: false
+
+    - name: Assert slurmd is active
+      assert:
+        that:
+          - slurmd_status.stdout == "active"
+        fail_msg: "slurmd is not running!"
+
+- name: Verify Slurm nodes are registered
+  hosts: slurmservers
+  become: yes
+  tasks:
+    - name: Check nodes in Slurm
+      command: scontrol show nodes
+      register: slurm_nodes
+      changed_when: false
+
+    - name: Assert nodes are present
+      assert:
+        that:
+          - "'compute1' in slurm_nodes.stdout"
+          - "'compute2' in slurm_nodes.stdout"
+        fail_msg: "Slurm nodes not registered!"
