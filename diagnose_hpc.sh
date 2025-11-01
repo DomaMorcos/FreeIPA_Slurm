@@ -1,92 +1,147 @@
+# #!/bin/bash
+
+# echo "=========================================="
+# echo "   Minimal Slurm Cluster Test with Debug"
+# echo "=========================================="
+
+# echo
+# echo "0. Clean up and check current state..."
+# vagrant ssh mgmt -c "sudo su - hpcuser1 -c 'scancel -u hpcuser1' || true"
+
+# echo
+# echo "1. Check node states in detail..."
+# vagrant ssh mgmt -c "scontrol show nodes"
+
+# echo
+# echo "2. Check slurm services status..."
+# echo "=== MGMT Node Services ==="
+# vagrant ssh mgmt -c "sudo systemctl status slurmctld --no-pager -l"
+# echo
+# echo "=== Compute1 Services ==="
+# vagrant ssh compute1 -c "sudo systemctl status slurmd --no-pager -l"
+# echo
+# echo "=== Compute2 Services ==="
+# vagrant ssh compute2 -c "sudo systemctl status slurmd --no-pager -l"
+
+# echo
+# echo "3. Check slurm configuration files..."
+# echo "=== Slurm Config on MGMT ==="
+# vagrant ssh mgmt -c "sudo grep -E '^(ClusterName|NodeName|PartitionName|Prolog)' /etc/slurm/slurm.conf"
+# echo
+# echo "=== Slurm Config on Compute1 ==="
+# vagrant ssh compute1 -c "sudo grep -E '^(ClusterName|NodeName|PartitionName|Prolog)' /etc/slurm/slurm.conf"
+
+# echo
+# echo "4. Check log files for errors..."
+# echo "=== Slurmctld log (last 20 lines) ==="
+# vagrant ssh mgmt -c "sudo tail -20 /var/log/slurmctld.log 2>/dev/null || echo 'No slurmctld.log found'"
+# echo
+# echo "=== Slurmd log Compute1 (last 20 lines) ==="
+# vagrant ssh compute1 -c "sudo tail -20 /var/log/slurmd.log 2>/dev/null || echo 'No slurmd.log found on compute1'"
+# echo
+# echo "=== Slurmd log Compute2 (last 20 lines) ==="
+# vagrant ssh compute2 -c "sudo tail -20 /var/log/slurmd.log 2>/dev/null || echo 'No slurmd.log found on compute2'"
+
+# echo
+# echo "5. Check munge authentication..."
+# echo "=== Munge test from mgmt to compute1 ==="
+# vagrant ssh mgmt -c "munge -n | vagrant ssh compute1 -c 'unmunge' || echo 'Munge auth failed'"
+# echo
+# echo "=== Munge test from mgmt to compute2 ==="
+# vagrant ssh mgmt -c "munge -n | vagrant ssh compute2 -c 'unmunge' || echo 'Munge auth failed'"
+
+# echo
+# echo "6. Check file permissions..."
+# echo "=== /var/spool/slurm permissions ==="
+# vagrant ssh mgmt -c "sudo ls -la /var/spool/slurm/"
+# vagrant ssh compute1 -c "sudo ls -la /var/spool/slurm/ 2>/dev/null || echo 'No /var/spool/slurm on compute1'"
+# vagrant ssh compute2 -c "sudo ls -la /var/spool/slurm/ 2>/dev/null || echo 'No /var/spool/slurm on compute2'"
+
+# echo
+# echo "7. Test direct slurmd communication..."
+# echo "=== Check if compute nodes can reach mgmt ==="
+# vagrant ssh compute1 -c "ping -c 2 192.168.56.10 || echo 'Cannot ping mgmt from compute1'"
+# vagrant ssh compute2 -c "ping -c 2 192.168.56.10 || echo 'Cannot ping mgmt from compute2'"
+
+# echo
+# echo "8. Check prolog script details..."
+# echo "=== Prolog script permissions ==="
+# vagrant ssh compute1 -c "sudo ls -la /usr/local/bin/check_home_prolog.sh"
+# vagrant ssh compute2 -c "sudo ls -la /usr/local/bin/check_home_prolog.sh"
+
+# echo
+# echo "9. Try to manually start a simple job to see errors..."
+# echo "=== Manual job submission test ==="
+# vagrant ssh mgmt -c 'sudo su - hpcuser1 -c "echo \"#!/bin/bash
+# echo Hello from \$(hostname)
+# \" > /home/hpcuser1/manual_test.sh && chmod +x /home/hpcuser1/manual_test.sh"'
+
+# echo "=== Submit manual test job ==="
+# vagrant ssh mgmt -c 'sudo su - hpcuser1 -c "sbatch --job-name=manual_test --output=/home/hpcuser1/manual_test_%j.out --ntasks=1 --nodes=1 --partition=compute --time=00:01:00 /home/hpcuser1/manual_test.sh"'
+
+# echo
+# echo "10. Monitor the manual job closely..."
+# sleep 5
+# for i in {1..10}; do
+#   echo "--- Manual Job Check $i ---"
+#   vagrant ssh mgmt -c "sudo su - hpcuser1 -c 'squeue -u hpcuser1'"
+#   vagrant ssh mgmt -c "scontrol show nodes | grep -E '(NodeName|State)'"
+  
+#   # Check if job completed
+#   if ! vagrant ssh mgmt -c "sudo su - hpcuser1 -c 'squeue -u hpcuser1 | grep -v JOBID | grep -q .'" 2>/dev/null; then
+#     echo "Manual job finished, checking output..."
+#     vagrant ssh mgmt -c "sudo cat /home/hpcuser1/manual_test_*.out 2>/dev/null || echo 'No output file'"
+#     break
+#   fi
+  
+#   sleep 3
+# done
+
+# echo
+# echo "11. Check for any error messages in job details..."
+# vagrant ssh mgmt -c "sudo su - hpcuser1 -c 'scontrol show job \$(squeue -u hpcuser1 -h -o %i | head -1)' 2>/dev/null || echo 'No job details available'"
+
+# echo
+# echo "12. Final log check after job attempt..."
+# echo "=== Latest slurmctld errors ==="
+# vagrant ssh mgmt -c "sudo grep -i error /var/log/slurmctld.log | tail -10 || echo 'No errors in slurmctld.log'"
+# echo
+# echo "=== Latest slurmd errors on compute1 ==="
+# vagrant ssh compute1 -c "sudo grep -i error /var/log/slurmd.log | tail -10 2>/dev/null || echo 'No errors in slurmd.log on compute1'"
+# echo
+# echo "=== Latest slurmd errors on compute2 ==="
+# vagrant ssh compute2 -c "sudo grep -i error /var/log/slurmd.log | tail -10 2>/dev/null || echo 'No errors in slurmd.log on compute2'"
+
+# echo
+# echo "=========================================="
+# echo "   Debug Complete"
+# echo "=========================================="
 #!/bin/bash
-# filepath: diagnose_hpc.sh
+# Quick fix for Slurm configuration issues
 
-NODES=("mgmt" "compute1" "compute2")
+echo "=== Fixing Slurm Configuration Issues ==="
 
-echo "=========================================="
-echo "  HPC Cluster Diagnostic Script"
-echo "=========================================="
-
-# 1. Check Slurm and Munge services
-for node in "${NODES[@]}"; do
-  echo
-  echo "[$node] Checking Slurm and Munge services..."
-  vagrant ssh $node -c "systemctl status slurmd --no-pager || echo 'slurmd not running'"
-  vagrant ssh $node -c "systemctl status munge --no-pager || echo 'munge not running'"
-done
-echo
-echo "[mgmt] Checking slurmctld and slurmdbd..."
-vagrant ssh mgmt -c "systemctl status slurmctld --no-pager || echo 'slurmctld not running'"
-vagrant ssh mgmt -c "systemctl status slurmdbd --no-pager || echo 'slurmdbd not running'"
-vagrant ssh mgmt -c "systemctl status mariadb --no-pager || echo 'mariadb not running'"
-
-# 2. Check MariaDB and Slurm DB user
-echo
-echo "[mgmt] Checking MariaDB and Slurm DB user..."
-vagrant ssh mgmt -c "sudo mysql -u slurm -pslurm123 -e 'SHOW DATABASES;' || echo 'Slurm DB user or DB missing'"
-vagrant ssh mgmt -c \"sudo mysql -u slurm -pslurm123 -e 'USE slurm_acct_db; SHOW TABLES;' || echo 'slurm_acct_db missing or empty'\"
-
-# 3. Check Munge key consistency
-echo
-echo "Checking Munge key consistency..."
-vagrant ssh mgmt -c "sha256sum /etc/munge/munge.key"
-vagrant ssh compute1 -c "sha256sum /etc/munge/munge.key"
-vagrant ssh compute2 -c "sha256sum /etc/munge/munge.key"
-
-# 4. Check FreeIPA user visibility and authentication
-echo
-echo "Checking FreeIPA users on all nodes..."
-for node in "${NODES[@]}"; do
-  vagrant ssh $node -c "getent passwd hpcuser1 || echo 'hpcuser1 not found'"
-  vagrant ssh $node -c "getent passwd hpcuser2 || echo 'hpcuser2 not found'"
+echo "1. Creating missing log directories..."
+for node in mgmt compute1 compute2; do
+  vagrant ssh $node -c "sudo mkdir -p /var/log/slurm && sudo chown slurm:slurm /var/log/slurm"
 done
 
-echo
-echo "Testing FreeIPA user authentication on compute1..."
-vagrant ssh compute1 -c "echo 'TempPass123' | kinit hpcuser1 && echo 'SUCCESS: hpcuser1 can kinit' || echo 'FAILED: hpcuser1 cannot kinit'"
+echo "2. Copying correct slurm.conf from compute1 to mgmt..."
+vagrant ssh compute1 -c "sudo cat /etc/slurm/slurm.conf" > /tmp/slurm.conf
+vagrant ssh mgmt -c "sudo tee /etc/slurm/slurm.conf" < /tmp/slurm.conf
 
-# 5. Check Slurm config and permissions
-for node in "${NODES[@]}"; do
-  echo
-  echo "[$node] /etc/slurm/slurm.conf:"
-  vagrant ssh $node -c "head -20 /etc/slurm/slurm.conf || echo 'NOT FOUND'"
-  echo "[$node] /var/log/slurm permissions:"
-  vagrant ssh $node -c "ls -ld /var/log/slurm || echo 'NOT FOUND'"
-done
+echo "3. Restarting all Slurm services..."
+vagrant ssh mgmt -c "sudo systemctl restart slurmctld slurmdbd"
+vagrant ssh compute1 -c "sudo systemctl restart slurmd"
+vagrant ssh compute2 -c "sudo systemctl restart slurmd"
 
-# 6. Check Slurm node and partition status
-echo
-echo "[mgmt] scontrol show nodes:"
-vagrant ssh mgmt -c "scontrol show nodes"
-echo
-echo "[mgmt] scontrol show partitions:"
-vagrant ssh mgmt -c "scontrol show partitions"
-echo
-echo "[mgmt] sinfo -N -l:"
-vagrant ssh mgmt -c "sinfo -N -l"
+echo "4. Waiting for services to stabilize..."
+sleep 10
 
-# 7. Check slurmctld and slurmd logs
-echo
-echo "[mgmt] /var/log/slurm/slurmctld.log (last 40 lines):"
-vagrant ssh mgmt -c "sudo tail -40 /var/log/slurm/slurmctld.log 2>/dev/null || echo 'No slurmctld.log'"
-for node in compute1 compute2; do
-  echo
-  echo "[$node] /var/log/slurm/slurmd.log (last 40 lines):"
-  vagrant ssh $node -c "sudo tail -40 /var/log/slurm/slurmd.log 2>/dev/null || echo 'No slurmd.log'"
-done
+echo "5. Resuming all nodes..."
+vagrant ssh mgmt -c "sudo scontrol update NodeName=compute1,compute2 State=RESUME"
 
-# 8. Check slurmdbd log
-echo
-echo "[mgmt] /var/log/slurm/slurmdbd.log (last 40 lines):"
-vagrant ssh mgmt -c "sudo tail -40 /var/log/slurm/slurmdbd.log 2>/dev/null || echo 'No slurmdbd.log'"
+echo "6. Checking node status..."
+vagrant ssh mgmt -c "scontrol show nodes | grep State"
 
-# 9. Check Slurm accounting associations
-echo
-echo "[mgmt] sacctmgr list associations:"
-vagrant ssh mgmt -c "sacctmgr list associations format=User,Account --noheader || echo 'No associations'"
-
-echo
-echo "=========================================="
-echo "  Diagnostics Complete"
-echo "=========================================="
-echo "If you see errors above, review the logs and outputs for details."
+echo "=== Fix Complete ==="

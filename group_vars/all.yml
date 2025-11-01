@@ -1,15 +1,22 @@
 ---
-# HPC Lab Domain Settings
+# ============================================================================
+# HPC LAB DOMAIN SETTINGS
+# ============================================================================
 ipa_domain: hpc.lab
 ipa_realm: HPC.LAB
 ipa_server_fqdn: mgmt.hpc.lab
 ipa_server_ip: 192.168.56.10
 ipaclient_mkhomedir: true
-# Admin Credentials
+
+# ============================================================================
+# ADMIN CREDENTIALS
+# ============================================================================
 ipaadmin_password: Admin123!
 ipadm_password: Directory123!
 
-# Host entries
+# ============================================================================
+# HOST ENTRIES FOR /etc/hosts
+# ============================================================================
 host_entries:
   - ip: 192.168.56.10
     hostname: mgmt.hpc.lab
@@ -21,13 +28,17 @@ host_entries:
     hostname: compute2.hpc.lab
     aliases: [compute2]
 
-# System settings
+# ============================================================================
+# SYSTEM SETTINGS
+# ============================================================================
 timezone: UTC
 dns_forwarders:
   - 8.8.8.8
   - 8.8.4.4
 
-# HPC Users and Groups
+# ============================================================================
+# HPC USERS AND GROUPS
+# ============================================================================
 hpc_users:
   - name: hpcuser1
     first: "HPC"
@@ -44,41 +55,66 @@ hpc_groups:
   - name: hpc-users
     description: "HPC Users Group"
 
+# ============================================================================
+# SLURM CLUSTER CONFIGURATION
+# ============================================================================
 slurm_cluster_name: "mgmt"
 slurm_munge_key: files/munge.key
+
+# Core Slurm Configuration (based on installation guide)
 slurm_config:
   ClusterName: "{{ slurm_cluster_name }}"
   SlurmctldHost: mgmt
   AuthType: auth/munge
   CryptoType: crypto/munge
   SlurmUser: slurm
+  
+  # Timeout and limits
   SlurmdTimeout: 300
   SlurmctldTimeout: 300
   InactiveLimit: 0
   MinJobAge: 300
   KillWait: 30
   Waittime: 0
+  
+  # Scheduling and resource management
   SchedulerType: sched/backfill
   SelectType: select/cons_tres
   SelectTypeParameters: CR_Core
-  # CRITICAL: Enable accounting and enforcement
+  ProctrackType: proctrack/pgid
+  TaskPlugin: task/affinity
+  SwitchType: switch/none
+  ReturnToService: 1
+  
+  # Accounting configuration
   AccountingStorageType: accounting_storage/slurmdbd
   AccountingStorageHost: mgmt
   AccountingStoragePort: 6819
-  Prolog: /usr/local/bin/check_home_prolog.sh
   AccountingStorageEnforce: associations
   JobCompType: jobcomp/none
   JobAcctGatherFrequency: 30
   JobAcctGatherType: jobacct_gather/linux
+  
+  # Log files and debugging (from installation guide)
+  SlurmctldLogFile: /var/log/slurm/slurmctld.log
+  SlurmdLogFile: /var/log/slurm/slurmd.log
+  SlurmctldDebug: info
+  SlurmdDebug: info
+  
+  # PID files
   SlurmctldPidFile: /var/run/slurmctld.pid
   SlurmdPidFile: /var/run/slurmd.pid
+  
+  # Spool directories (from installation guide)
   SlurmdSpoolDir: /var/spool/slurm/d
-  StateSaveLocation: /var/spool/slurm/ctld
-  SwitchType: switch/none
-  TaskPlugin: task/affinity
-  ProctrackType: proctrack/pgid
-  ReturnToService: 1
+  StateSaveLocation: /var/spool/slurm/slurmctld
+  
+  # Prolog script for home directory checking
+  Prolog: /usr/local/bin/check_home_prolog.sh
 
+# ============================================================================
+# SLURM NODES CONFIGURATION
+# ============================================================================
 slurm_nodes:
   - name: compute1
     NodeAddr: 192.168.56.11
@@ -91,6 +127,9 @@ slurm_nodes:
     RealMemory: 1900
     State: UNKNOWN
 
+# ============================================================================
+# SLURM PARTITIONS CONFIGURATION
+# ============================================================================
 slurm_partitions:
   - name: compute
     Default: YES
@@ -98,20 +137,31 @@ slurm_partitions:
     State: UP
     MaxTime: INFINITE
 
+# ============================================================================
+# SLURM DATABASE CONFIGURATION
+# ============================================================================
 slurmdbd_config:
   AuthType: auth/munge
   DbdHost: mgmt
   DbdPort: 6819
   SlurmUser: slurm
+  
+  # Database connection
   StorageType: accounting_storage/mysql
   StorageHost: localhost
   StoragePort: 3306
   StorageUser: slurm
   StoragePass: slurm123
   StorageLoc: slurm_acct_db
+  
+  # Logging and debugging (from installation guide)
   LogFile: /var/log/slurm/slurmdbd.log
+  DebugLevel: info
   PidFile: /var/run/slurmdbd.pid
 
+# ============================================================================
+# SLURM USER CONFIGURATION
+# ============================================================================
 slurm_user:
   name: slurm
   uid: 387

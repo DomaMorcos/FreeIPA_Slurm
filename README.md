@@ -1,28 +1,28 @@
-# FreeIPA HPC Lab with Ansible
+# FreeIPA + Slurm HPC Cluster with Ansible
 
-![alt text](image.png)
-
-![alt text](image-1.png)
+![alt text](image-3.png)
 
 ## 🎯 What This Project Does
 
-This project automates the deployment of a **FreeIPA identity management cluster** consisting of:
+This project automates the deployment of a **production-ready HPC cluster** with integrated identity management and workload scheduling, consisting of:
 
-- **1 Management Node** (`mgmt`) - FreeIPA server with integrated DNS
-- **2 Compute Nodes** (`compute1`, `compute2`) - FreeIPA clients  
-- **Centralized User Management** - HPC users and groups
-- **Kerberos Authentication** - Single sign-on across all nodes
-- **Integrated DNS** - Custom domain resolution (`hpc.lab`)
-- **SSSD Integration** - Seamless user lookup and authentication
+- **1 Management Node** (`mgmt`) - FreeIPA server with Slurm controller
+- **2 Compute Nodes** (`compute1`, `compute2`) - FreeIPA clients with Slurm execution hosts
+- **Centralized Identity Management** - FreeIPA with Kerberos authentication
+- **Workload Management** - Slurm for job scheduling and resource management
+- **Parallel Computing** - Multi-node job execution and load balancing
+- **Database Accounting** - MariaDB for job tracking and resource usage
 
 ### Key Features
 
-✅ **Automated Infrastructure** - VMs provisioned with Vagrant  
-✅ **Modular Ansible Roles** - Reusable and maintainable code  
-✅ **Production-Ready** - Proper firewall, DNS, and security configuration  
-✅ **HPC Focused** - Pre-configured users and groups for compute clusters  
-✅ **Cross-Node Authentication** - Users can login to any node  
-✅ **Integrated Testing** - Comprehensive test suite included  
+✅ **Complete HPC Stack** - Identity management + workload scheduling  
+✅ **Production Architecture** - Following HPC best practices  
+✅ **Automated Deployment** - Infrastructure as Code with Ansible  
+✅ **Parallel Job Execution** - Real multi-node computing capability  
+✅ **Access Control** - Role-based user management for HPC resources  
+✅ **Job Accounting** - Complete audit trail and resource tracking  
+✅ **Scalable Design** - Easy to add more compute nodes  
+✅ **Enterprise Security** - Kerberos + TLS encryption throughout  
 
 ## 🏗️ Project Structure
 
@@ -32,14 +32,17 @@ FreeIPA/
 ├── ansible.cfg                     # Ansible configuration
 ├── site.yml                        # Main playbook orchestrating all roles
 ├── requirements.yml                 # Ansible collection dependencies
-├── test_freipa.sh                  # Simple authentication test script
-├── README.md                       # This documentation
+├── test_freipa.sh                  # FreeIPA authentication test script
+├── test_slurm.sh                   # Slurm parallel computing test script
+├── simple_parallel_test.sh         # Quick parallel job verification
+├── fix_slurm_nodes.sh              # Slurm troubleshooting script
+├── README.md                       # This comprehensive documentation
 │
 ├── inventory/
-│   └── hosts                       # Ansible inventory file
+│   └── hosts                       # Ansible inventory with all groups
 │
 ├── group_vars/                     # Group-specific variables
-│   ├── all.yml                     # Variables for all hosts
+│   ├── all.yml                     # Global configuration (domains, users, Slurm config)
 │   ├── ipa_server.yml              # FreeIPA server configuration
 │   └── ipa_clients.yml             # FreeIPA client configuration
 │
@@ -67,22 +70,29 @@ FreeIPA/
     │   ├── vars/main.yml           # Client package definitions
     │   └── defaults/main.yml       # Default client configuration
     │
-    └── freeipa-users/              # User management role
-        ├── tasks/
-        │   ├── main.yml            # Main user management tasks
-        │   ├── groups.yml          # Group creation tasks
-        │   └── users.yml           # User creation tasks
-        └── vars/main.yml           # User and group definitions
+    ├── freeipa-users/              # User management role
+    │   ├── tasks/
+    │   │   ├── main.yml            # Main user management tasks
+    │   │   ├── groups.yml          # Group creation tasks
+    │   │   └── users.yml           # User creation tasks
+    │   └── vars/main.yml           # User and group definitions
+    │
+    └── galaxyproject.slurm/        # Slurm workload manager role
+        ├── tasks/                  # Slurm installation and configuration
+        ├── templates/              # Slurm configuration templates
+        ├── handlers/               # Slurm service management
+        └── defaults/               # Default Slurm settings
 ```
 
 ## 🚀 Quick Start
 
 ### Prerequisites
 
-- **VirtualBox** installed
-- **Vagrant** installed  
+- **VirtualBox** installed (6.1+)
+- **Vagrant** installed (2.2+)
 - **Ansible** installed (2.9+)
 - At least **8GB RAM** available for VMs
+- **20GB disk space** for all VMs
 
 ### 1. Clone and Setup
 
@@ -94,158 +104,199 @@ cd FreeIPA
 ### 2. Install Ansible Dependencies
 
 ```bash
-ansible-galaxy collection install -r requirements.yml # ansible-galaxy collection install freeipa.ansible_freeipa
+# Install required collections
+ansible-galaxy collection install -r requirements.yml
+
+# Install Slurm role
+ansible-galaxy install galaxyproject.slurm
 ```
 
-
-### 3. Deploy the Cluster
+### 3. Deploy the Complete HPC Cluster
 
 ```bash
+# Deploy everything (15-20 minutes)
 vagrant up
+
+# This will:
+# ✅ Create 3 VMs with proper networking
+# ✅ Install and configure FreeIPA server with DNS
+# ✅ Enroll compute nodes to the domain
+# ✅ Create HPC users and groups
+# ✅ Install and configure Slurm workload manager
+# ✅ Setup MariaDB for job accounting
+# ✅ Configure parallel job execution
 ```
 
-This will:
-- Create 3 VMs (1 server + 2 clients)
-- Install and configure FreeIPA server with DNS
-- Enroll clients to the domain
-- Create HPC users and groups
-
-### 4. Test the Deployment
+### 4. Test the HPC Cluster
 
 ```bash
+# Test FreeIPA authentication
 chmod +x test_freipa.sh
 ./test_freipa.sh
+
+# Test Slurm parallel computing
+chmod +x test_slurm.sh
+./test_slurm.sh
 ```
 
 ## 🔧 Configuration
 
 ### Default Settings
 
-| Component | Value |
-|-----------|-------|
-| **Domain** | `hpc.lab` |
-| **Realm** | `HPC.LAB` |
-| **Admin Password** | `Admin123!` |
-| **Directory Manager Password** | `Directory123!` |
-| **Test Users** | `hpcuser1`, `hpcuser2` |
-| **Test Password** | `TempPass123` |
+| Component | Value | Purpose |
+|-----------|-------|---------|
+| **Domain** | `hpc.lab` | FreeIPA domain |
+| **Realm** | `HPC.LAB` | Kerberos realm |
+| **Cluster Name** | `mgmt` | Slurm cluster identifier |
+| **Admin Password** | `Admin123!` | FreeIPA admin |
+| **Directory Manager** | `Directory123!` | LDAP admin |
+| **HPC Users** | `hpcuser1`, `hpcuser2` | Test compute users |
+| **User Password** | `TempPass123` | Default user password |
 
-### VM Resources
+### VM Resources & Network
 
-| Node | IP Address | RAM | Purpose |
-|------|------------|-----|---------|
-| **mgmt** | 192.168.56.10 | 4GB | FreeIPA Server + DNS |
-| **compute1** | 192.168.56.11 | 2GB | Compute Node / Client |
-| **compute2** | 192.168.56.12 | 2GB | Compute Node / Client |
+| Node | IP Address | RAM | CPU | Role |
+|------|------------|-----|-----|------|
+| **mgmt** | 192.168.56.10 | 4GB | 2 | FreeIPA Server + Slurm Controller |
+| **compute1** | 192.168.56.11 | 2GB | 2 | Compute Node + Slurm Execution Host |
+| **compute2** | 192.168.56.12 | 2GB | 2 | Compute Node + Slurm Execution Host |
 
-### Customization
+### Slurm Configuration
 
-Edit these files to customize your deployment:
+| Setting | Value | Description |
+|---------|-------|-------------|
+| **Partition** | `compute` | Default job partition |
+| **Scheduling** | `sched/backfill` | Advanced job scheduler |
+| **Accounting** | MariaDB | Job tracking database |
+| **Authentication** | Munge + Kerberos | Secure cluster communication |
+| **Resource Selection** | `select/cons_tres` | Core-level resource allocation |
 
-- **`group_vars/all.yml`** - Domain, passwords, IP addresses
-- **`roles/freeipa-users/vars/main.yml`** - Users and groups
-- **`Vagrantfile`** - VM resources and network settings
+## 🧪 Testing & Verification
 
-## 🧪 Testing
-
-### Simple Test Script
+### 1. FreeIPA Authentication Test
 
 ```bash
 ./test_freipa.sh
 ```
 
-Tests:
+Verifies:
 - ✅ User existence on all nodes
 - ✅ Valid password authentication  
 - ✅ Invalid password rejection
 - ✅ User login capability
 - ✅ Group membership
+- ✅ Cross-node authentication
 
-### Manual Testing
+### 2. Slurm Parallel Computing Test
 
 ```bash
-# SSH to compute node
-vagrant ssh compute1
-
-# Test user lookup
-getent passwd hpcuser1
-
-# Test authentication
-kinit hpcuser1
-# Password: TempPass123
-
-# Test login
-sudo su - hpcuser1
+./test_slurm.sh
 ```
 
+Demonstrates:
+- ✅ Job submission to Slurm scheduler
+- ✅ Multi-node job distribution
+- ✅ Parallel task execution
+- ✅ Resource allocation and management
+- ✅ Job completion and cleanup
 
+### 3. Manual HPC Workflow Test
 
-## 📁 Key Files Explained
+```bash
+# SSH to management node
+vagrant ssh mgmt
 
-### `Vagrantfile`
-- Defines 3 VMs with Rocky Linux 9
-- Sets up private network (192.168.56.0/24)
-- Triggers Ansible provisioning on last VM
+# Switch to HPC user
+sudo su - hpcuser1
 
-### `site.yml`
-- Main playbook orchestrating all roles
-- Applies roles in correct order: common → server → clients → users
+# Submit a parallel job
+cat << 'EOF' > parallel_test.sh
+#!/bin/bash
+#SBATCH --job-name=manual_test
+#SBATCH --ntasks=4
+#SBATCH --nodes=2
+#SBATCH --partition=compute
+#SBATCH --time=00:05:00
 
-### `ansible.cfg`
-- Disables host key checking for lab environment
-- Sets inventory location and output format
+echo "=== Parallel Computation ==="
+srun hostname
+srun -n 4 echo "Task $SLURM_PROCID running on $(hostname)"
+EOF
 
-### `roles/common/`
-- Base system configuration (timezone, hostname, packages)
-- Firewall and time synchronization setup
-- `/etc/hosts` file generation
+sbatch parallel_test.sh
 
-### `roles/freeipa-server/`
-- FreeIPA server installation with integrated DNS
-- Firewall port configuration
-- DNS A and PTR record creation
+# Monitor job
+squeue
+scontrol show nodes
+```
 
-### `roles/freeipa-client/`
-- Client enrollment to IPA domain
-- SSSD configuration for user lookup
-- Kerberos configuration
+## 🔒 Security & Authentication
 
-### `roles/freeipa-users/`
-- Creates HPC-specific users and groups
-- Configures group membership
-- Sets initial passwords
+### Identity Management
+- **FreeIPA Server** - Centralized user/group management
+- **Kerberos v5** - Strong authentication protocol
+- **SSSD Integration** - Cached authentication on compute nodes
+- **TLS Encryption** - All communications encrypted
 
-## 🔒 Security Features
+### Access Control
+- **Role-Based Access** - Only HPC users can submit jobs
+- **Resource Quotas** - Configurable per-user limits
+- **Audit Logging** - Complete job and access tracking
+- **Network Isolation** - Private cluster network
 
-- **Kerberos Authentication** - Strong authentication protocol
-- **TLS/SSL Encryption** - All communications encrypted
-- **Firewall Configuration** - Only necessary ports opened
-- **Certificate Management** - Automated CA and certificate handling
-- **SSSD Integration** - Secure user/group lookup caching
+### Slurm Security
+- **Munge Authentication** - Secure inter-node communication
+- **Prolog/Epilog Scripts** - Job environment validation
+- **Account Enforcement** - Jobs must belong to valid accounts
+- **Resource Isolation** - Process and memory separation
 
 ## 🛠️ Management Commands
 
-### Vagrant Operations
+### Cluster Operations
 
 ```bash
-# Start all VMs
+# Start the entire cluster
 vagrant up
 
-# Provision only (re-run Ansible)
+# Restart services only (faster)
 vagrant provision
 
-# SSH to specific node
-vagrant ssh mgmt
-vagrant ssh compute1
+# SSH to specific nodes
+vagrant ssh mgmt      # Management + Slurm controller
+vagrant ssh compute1  # Compute node 1
+vagrant ssh compute2  # Compute node 2
 
-# Stop all VMs
+# Stop cluster
 vagrant halt
 
-# Destroy all VMs
-vagrant destroy -f
+# Destroy and rebuild
+vagrant destroy -f && vagrant up
 ```
 
-### IPA Administration
+### Slurm Administration
+
+```bash
+# SSH to management node
+vagrant ssh mgmt
+
+# Check cluster status
+sinfo -Nel                    # Node status
+squeue                        # Job queue
+sacct                         # Job history
+scontrol show config          # Cluster configuration
+
+# Node management
+scontrol show nodes           # Detailed node info
+scontrol update NodeName=compute1 State=DRAIN Reason="maintenance"
+scontrol update NodeName=compute1 State=RESUME
+
+# User management
+sacctmgr list accounts        # Show accounts
+sacctmgr list users           # Show users
+sacctmgr add user newuser account=hpc-account
+```
+
+### FreeIPA Administration
 
 ```bash
 # SSH to management node
@@ -254,54 +305,157 @@ vagrant ssh mgmt
 # Authenticate as admin
 kinit admin
 
-# List users
-ipa user-find
-
-# List groups
-ipa group-find
-
-# Add new user
+# User management
+ipa user-find                 # List all users
 ipa user-add testuser --first Test --last User
+ipa user-show hpcuser1        # User details
 
-# Check service status
-sudo ipactl status
+# Group management
+ipa group-find                # List groups
+ipa group-add-member hpc-users --users=newuser
+
+# Service status
+sudo ipactl status            # IPA service status
+sudo systemctl status ipa     # SystemD status
+```
+
+## 🚀 Production Deployment
+
+### Scaling the Cluster
+
+1. **Add Compute Nodes**:
+```ruby
+# Edit Vagrantfile - add new nodes to NODES array
+{ name: "compute3", ip: "192.168.56.13", mem: 2048 },
+{ name: "compute4", ip: "192.168.56.14", mem: 2048 }
+```
+
+2. **Update Inventory**:
+```ini
+# Add to inventory/hosts
+[slurmexechosts]
+compute1.hpc.lab
+compute2.hpc.lab
+compute3.hpc.lab
+compute4.hpc.lab
+```
+
+3. **Update Slurm Configuration**:
+```yaml
+# Add to group_vars/all.yml
+slurm_nodes:
+  - name: compute3
+    NodeAddr: 192.168.56.13
+    CPUs: 2
+    RealMemory: 1900
+```
+
+### Performance Tuning
+
+```yaml
+# Edit group_vars/all.yml for production
+slurm_config:
+  # Increase timeouts for large jobs
+  SlurmdTimeout: 600
+  SlurmctldTimeout: 600
+  
+  # Enable advanced scheduling
+  SchedulerType: sched/backfill
+  SchedulerParameters: bf_max_job_test=1000
+  
+  # Resource allocation
+  SelectType: select/cons_tres
+  SelectTypeParameters: CR_Core_Memory
+  
+  # Job control
+  MaxJobCount: 10000
+  MaxArraySize: 10000
 ```
 
 ## 🐛 Troubleshooting
 
 ### Common Issues
 
-**DNS Resolution Problems**
+**1. Nodes showing as DOWN/DRAINED**
 ```bash
-# Check DNS on server
-vagrant ssh mgmt -c "dig @localhost mgmt.hpc.lab"
+# Check node status
+vagrant ssh mgmt -c "scontrol show nodes"
 
-# Verify DNS service
-vagrant ssh mgmt -c "sudo systemctl status named"
+# Resume nodes
+vagrant ssh mgmt -c "scontrol update NodeName=compute1,compute2 State=RESUME"
+
+# Check logs
+vagrant ssh compute1 -c "sudo tail -f /var/log/slurm/slurmd.log"
 ```
 
-**Client Enrollment Failures**
+**2. Jobs stuck in PENDING state**
 ```bash
-# Check client enrollment
-vagrant ssh compute1 -c "sudo ipa-client-install --uninstall"
-vagrant provision
+# Check why jobs are pending
+vagrant ssh mgmt -c "squeue -u hpcuser1 --start"
+
+# Check resource availability
+vagrant ssh mgmt -c "sinfo -Nel"
+
+# Check account associations
+vagrant ssh mgmt -c "sacctmgr list associations"
 ```
 
-**Authentication Issues**
+**3. Authentication failures**
 ```bash
+# Test FreeIPA authentication
+vagrant ssh compute1 -c "kinit hpcuser1"
+
 # Check SSSD status
 vagrant ssh compute1 -c "sudo systemctl status sssd"
 
-# Clear Kerberos cache
-vagrant ssh compute1 -c "kdestroy -A"
+# Restart authentication services
+vagrant ssh compute1 -c "sudo systemctl restart sssd"
 ```
 
-**Service Issues**
+**4. Service startup issues**
 ```bash
-# Restart all IPA services
-vagrant ssh mgmt -c "sudo ipactl restart"
+# Check all Slurm services
+vagrant ssh mgmt -c "sudo systemctl status slurmctld slurmdbd"
+vagrant ssh compute1 -c "sudo systemctl status slurmd"
 
-# Check logs
-vagrant ssh mgmt -c "sudo journalctl -u ipa"
+# Restart in correct order
+vagrant ssh mgmt -c "sudo systemctl restart slurmdbd slurmctld"
+vagrant ssh compute1 -c "sudo systemctl restart slurmd"
+vagrant ssh compute2 -c "sudo systemctl restart slurmd"
+```
+
+### Debug Scripts
+
+```bash
+# Quick cluster fix
+./fix_slurm_nodes.sh
+
+# Comprehensive debugging
+./debug_slurm.sh
+```
+
+## 📊 Monitoring & Logging
+
+### Log Locations
+
+| Service | Location | Purpose |
+|---------|----------|---------|
+| **Slurmctld** | `/var/log/slurm/slurmctld.log` | Controller logs |
+| **Slurmd** | `/var/log/slurm/slurmd.log` | Compute node logs |
+| **Slurmdbd** | `/var/log/slurm/slurmdbd.log` | Database logs |
+| **FreeIPA** | `/var/log/ipaserver-install.log` | IPA installation |
+| **SSSD** | `/var/log/sssd/` | Authentication logs |
+
+### Key Metrics
+
+```bash
+# Cluster utilization
+sinfo -o "%n %t %c %m %e %f"
+
+# Job statistics
+sacct --format=JobID,JobName,Partition,Account,AllocCPUS,State,ExitCode
+
+# User activity
+sreport user top start=2024-01-01 end=now
 ```
 

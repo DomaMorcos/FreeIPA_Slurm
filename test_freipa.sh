@@ -39,12 +39,15 @@ echo
 echo "4. Testing user login..."
 echo "Command: sudo su - hpcuser1 -c 'whoami'"
 vagrant ssh compute1 -c "sudo su - hpcuser1 -c 'whoami'"
+vagrant ssh compute1 -c "sudo su - hpcuser2 -c 'whoami'"
+vagrant ssh compute2 -c "sudo su - hpcuser1 -c 'whoami'"
 vagrant ssh compute2 -c "sudo su - hpcuser2 -c 'whoami'"
 
 echo
 echo "5. Testing group membership..."
 echo "Command: getent group hpc-users"
 vagrant ssh compute1 -c "getent group hpc-users"
+vagrant ssh compute2 -c "getent group hpc-users"
 
 echo
 echo "=========================================="

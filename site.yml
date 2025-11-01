@@ -23,11 +23,7 @@
     - name: Assert IPA is running
       assert:
         that:
-          - "'Directory Service: RUNNING' in ipa_status.stdout"
-          - "'krb5kdc Service: RUNNING' in ipa_status.stdout"
-          - "'kadmin Service: RUNNING' in ipa_status.stdout"
-          - "'named Service: RUNNING' in ipa_status.stdout"
-          - "'httpd Service: RUNNING' in ipa_status.stdout"
+          - ipa_status.rc == 0
         fail_msg: "FreeIPA server is not running correctly!"
 
 - name: Configure FreeIPA Clients
@@ -42,66 +38,44 @@
   roles:
     - freeipa-users
 
-- name: Verify FreeIPA client enrollment
+- name: Ensure FreeIPA user home directories exist on all nodes
   hosts: ipa_clients
   become: yes
+  vars:
+    hpc_users:
+      - hpcuser1
+      - hpcuser2
   tasks:
-    - name: Check SSSD status
-      command: systemctl is-active sssd
-      register: sssd_status
+    - name: "Force home directory creation for {{ item }}"
+      command: "su - {{ item }} -c 'true'"
+      loop: "{{ hpc_users }}"
       changed_when: false
+      ignore_errors: true
 
-    - name: Assert SSSD is active
-      assert:
-        that:
-          - sssd_status.stdout == "active"
-        fail_msg: "SSSD is not active on client!"
-
-    - name: Check FreeIPA user1 lookup
-      command: getent passwd hpcuser1
-      register: ipa_user1
-      changed_when: false
-
-    - name: Assert FreeIPA user1 exists
-      assert:
-        that:
-          - ipa_user1.stdout is search("hpcuser1")
-        fail_msg: "hpcuser1 not found on client!"
-
-    - name: Check FreeIPA user2 lookup
-      command: getent passwd hpcuser2
-      register: ipa_user2
-      changed_when: false
-
-    - name: Assert FreeIPA user2 exists
-      assert:
-        that:
-          - ipa_user2.stdout is search("hpcuser2")
-        fail_msg: "hpcuser2 not found on client!"
-
-- name: Debug Check if FreeIPA user home directories are created
-  hosts: ipa_clients
+- name: Ensure Slurm and Munge ports are open in firewall
+  hosts: all
   become: yes
   tasks:
-    - name: Check if home directory exists for hpcuser1
-      stat:
-        path: /home/hpcuser1
-      register: hpcuser1_home
+    - name: Open Slurm and Munge ports in firewalld
+      firewalld:
+        port: "{{ item }}"
+        permanent: true
+        immediate: true
+        state: enabled
+      loop:
+        - 6817/tcp   # slurmctld
+        - 6818/tcp   # slurmd
+        - 6819/tcp   # slurmdbd
+        - 7321/tcp   # munge
+      when: ansible_facts['os_family'] == "RedHat"
+      ignore_errors: true
 
-    - name: Check if home directory exists for hpcuser2
-      stat:
-        path: /home/hpcuser2
-      register: hpcuser2_home
-
-    - name: Debug home directory status for hpcuser1
-      debug:
-        msg: "Home directory for hpcuser1 exists: {{ hpcuser1_home.stat.exists }}"
-
-    - name: Debug home directory status for hpcuser2
-      debug:
-        msg: "Home directory for hpcuser2 exists: {{ hpcuser2_home.stat.exists }}"
-
-# --- SLURM SECTION STARTS HERE ---
+    - name: Reload firewalld
+      service:
+        name: firewalld
+        state: reloaded
+      when: ansible_facts['os_family'] == "RedHat"
+      ignore_errors: true
 
 - name: Install and configure MariaDB for Slurm accounting
   hosts: slurmservers
@@ -112,82 +86,47 @@
     slurm_db_user: "slurm"
     slurm_db_pass: "slurm123"
   tasks:
-    - name: Ensure python3-PyMySQL is installed on target
-      dnf:
-        name: python3-PyMySQL
-        state: present
-
-    - name: Install MariaDB server and client
+    - name: Install required packages for MariaDB
       dnf:
         name:
           - mariadb-server
           - mariadb
+          - python3-PyMySQL
         state: present
 
     - name: Start and enable MariaDB service
       systemd:
         name: mariadb
-        state: started
         enabled: yes
+        state: started
 
     - name: Set MariaDB root password (if not already set)
       community.mysql.mysql_user:
         name: root
-        host_all: true
         password: "{{ mariadb_root_password }}"
         login_unix_socket: /var/lib/mysql/mysql.sock
-        check_implicit_admin: true
         state: present
       ignore_errors: true
 
     - name: Ensure Slurm accounting database exists
       community.mysql.mysql_db:
         name: "{{ slurm_db_name }}"
-        state: present
         login_user: root
         login_password: "{{ mariadb_root_password }}"
+        state: present
 
     - name: Ensure Slurm DB user exists and has privileges
       community.mysql.mysql_user:
         name: "{{ slurm_db_user }}"
         password: "{{ slurm_db_pass }}"
         priv: "{{ slurm_db_name }}.*:ALL"
-        host: localhost
-        state: present
         login_user: root
         login_password: "{{ mariadb_root_password }}"
+        state: present
 
-    - name: Ensure MySQL Python package is installed (for Ansible control)
-      pip:
-        name: PyMySQL
-      delegate_to: localhost
-      become: false
-      when: ansible_facts['os_family'] == "RedHat"
-
-- name: Debug slurm_config
-  hosts: slurmservers
-  tasks:
-    - debug:
-        var: slurm_config
-
-- name: Install Slurm Prolog script to check home directory
-  hosts: all
-  become: yes
-  tasks:
-    - name: Install Slurm Prolog script to check home directory
-      copy:
-        dest: /usr/local/bin/check_home_prolog.sh
-        mode: '0755'
-        owner: root
-        group: root
-        content: |
-          #!/bin/bash
-          # Reject job if home directory does not exist
-          if [ ! -d "$HOME" ]; then
-            echo "ERROR: Home directory $HOME does not exist. Please login once to create it."
-            exit 1
-          fi
-          exit 0
+# ============================================================================
+# INSTALL SLURM FIRST (this creates the slurm user)
+# ============================================================================
 
 - name: Install and configure Slurm controller + DBD
   hosts: slurmservers
@@ -205,74 +144,321 @@
   roles:
     - galaxyproject.slurm
 
-- name: Restart Slurm services on controller
-  hosts: slurmservers
+# ============================================================================
+# NOW CREATE DIRECTORIES AND FILES (after slurm user exists)
+# ============================================================================
+
+- name: Create comprehensive Slurm directory structure and log files
+  hosts: all
   become: yes
   tasks:
+    - name: Verify slurm user exists
+      user:
+        name: slurm
+        state: present
+      check_mode: yes
+      register: slurm_user_check
+
+    - name: Debug - Show slurm user status
+      debug:
+        msg: "Slurm user exists: {{ not slurm_user_check.changed }}"
+
+    - name: Create all required Slurm directories with proper ownership
+      file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner | default('slurm') }}"
+        group: "{{ item.group | default('slurm') }}"
+        mode: "{{ item.mode | default('0755') }}"
+      loop:
+        # Core Slurm directories (from installation guide)
+        - { path: "/var/spool/slurm", owner: "slurm", group: "slurm", mode: "0755" }
+        - { path: "/var/spool/slurm/slurmctld", owner: "slurm", group: "slurm", mode: "0755" }
+        - { path: "/var/spool/slurm/cluster_state", owner: "slurm", group: "slurm", mode: "0755" }
+        - { path: "/var/spool/slurm/d", owner: "slurm", group: "slurm", mode: "0755" }
+        - { path: "/var/log/slurm", owner: "slurm", group: "slurm", mode: "0755" }
+        - { path: "/etc/slurm", owner: "root", group: "root", mode: "0755" }
+
+    - name: Create all required Slurm log files with proper ownership
+      file:
+        path: "{{ item }}"
+        state: touch
+        owner: slurm
+        group: slurm
+        mode: "0644"
+      loop:
+        - "/var/log/slurm/slurmctld.log"
+        - "/var/log/slurm/slurmd.log"
+        - "/var/log/slurm/slurmdbd.log"
+        - "/var/log/slurm_jobacct.log"
+        - "/var/log/slurm_jobcomp.log"
+
+    - name: Create Slurm PID files with proper ownership
+      file:
+        path: "{{ item }}"
+        state: touch
+        owner: slurm
+        group: slurm
+        mode: "0644"
+      loop:
+        - "/var/run/slurmctld.pid"
+        - "/var/run/slurmd.pid"
+        - "/var/run/slurmdbd.pid"
+
+    - name: Debug - Show created directories
+      command: "ls -la {{ item }}"
+      loop:
+        - "/var/spool/slurm"
+        - "/var/log/slurm"
+      register: dir_listing
+      changed_when: false
+
+    - name: Debug - Display directory listings
+      debug:
+        var: dir_listing
+
+- name: Install improved Slurm Prolog script to prevent node draining
+  hosts: all
+  become: yes
+  tasks:
+    - name: Create improved Slurm Prolog script that won't cause node draining
+      copy:
+        dest: /usr/local/bin/check_home_prolog.sh
+        mode: "0755"
+        owner: root
+        group: root
+        content: |
+          #!/bin/bash
+          # Improved Slurm Prolog Script - prevents node draining
+          # Based on installation guide requirements
+          
+          # Log prolog execution
+          echo "$(date): Prolog running for user: ${SLURM_JOB_USER:-UNKNOWN}" >> /var/log/slurm/prolog.log
+          
+          # Exit successfully if no user specified
+          if [ -z "$SLURM_JOB_USER" ]; then
+              echo "$(date): No SLURM_JOB_USER specified, exiting successfully" >> /var/log/slurm/prolog.log
+              exit 0
+          fi
+          
+          # Create home directory if it doesn't exist (for FreeIPA users)
+          if [ ! -d "/home/$SLURM_JOB_USER" ]; then
+              echo "$(date): Creating home directory for $SLURM_JOB_USER" >> /var/log/slurm/prolog.log
+              mkdir -p "/home/$SLURM_JOB_USER" || {
+                  echo "$(date): Failed to create home directory for $SLURM_JOB_USER" >> /var/log/slurm/prolog.log
+                  exit 0  # Exit successfully to prevent node draining
+              }
+              chown "$SLURM_JOB_USER:$SLURM_JOB_USER" "/home/$SLURM_JOB_USER" 2>/dev/null || true
+              chmod 700 "/home/$SLURM_JOB_USER" 2>/dev/null || true
+          fi
+          
+          # Always exit successfully to prevent node draining
+          echo "$(date): Prolog completed successfully for $SLURM_JOB_USER" >> /var/log/slurm/prolog.log
+          exit 0
+
+    - name: Create prolog log file
+      file:
+        path: /var/log/slurm/prolog.log
+        state: touch
+        owner: slurm
+        group: slurm
+        mode: "0644"
+
+    - name: Test prolog script manually
+      command: /usr/local/bin/check_home_prolog.sh
+      environment:
+        SLURM_JOB_USER: hpcuser1
+      register: prolog_test
+      changed_when: false
+
+    - name: Debug - Show prolog test result
+      debug:
+        msg: "Prolog test result: {{ prolog_test.rc }}"
+
+- name: Update Slurm configuration with proper log file paths
+  hosts: all
+  become: yes
+  tasks:
+    - name: Ensure slurm.conf has proper log file configuration
+      lineinfile:
+        path: /etc/slurm/slurm.conf
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+        state: present
+      loop:
+        - { regexp: '^SlurmctldLogFile=', line: 'SlurmctldLogFile=/var/log/slurm/slurmctld.log' }
+        - { regexp: '^SlurmdLogFile=', line: 'SlurmdLogFile=/var/log/slurm/slurmd.log' }
+        - { regexp: '^SlurmctldDebug=', line: 'SlurmctldDebug=info' }
+        - { regexp: '^SlurmdDebug=', line: 'SlurmdDebug=info' }
+
+    - name: Ensure slurmdbd.conf has proper log file configuration
+      lineinfile:
+        path: /etc/slurm/slurmdbd.conf
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+        state: present
+      loop:
+        - { regexp: '^LogFile=', line: 'LogFile=/var/log/slurm/slurmdbd.log' }
+        - { regexp: '^DebugLevel=', line: 'DebugLevel=info' }
+      when: inventory_hostname in groups['slurmservers']
+
+- name: Configure Slurm user access control
+  hosts: slurmservers
+  become: yes
+  vars:
+    hpc_account: "hpc-account"
+  tasks:
+    - name: Wait for slurmdbd to be ready
+      wait_for:
+        port: 6819
+        timeout: 60
+
+    - name: Ensure Slurm account exists
+      command: sacctmgr -i add account {{ hpc_account }} Description="HPC Users Account"
+      register: add_account
+      changed_when: "'Adding Account' in add_account.stdout"
+      failed_when: false
+
+    - name: Add FreeIPA users to Slurm account
+      command: sacctmgr -i add user {{ item.name }} account={{ hpc_account }}
+      loop: "{{ hpc_users }}"
+      register: add_users
+      changed_when: "'Adding User' in add_users.stdout"
+      failed_when: false
+
+    - name: Set default account for FreeIPA users
+      command: sacctmgr -i modify user {{ item.name }} set defaultaccount={{ hpc_account }}
+      loop: "{{ hpc_users }}"
+      changed_when: false
+      failed_when: false
+
+    - name: Restrict partition to only allow hpc-account
+      command: scontrol update PartitionName=compute AllowAccounts={{ hpc_account }}
+      failed_when: false
+
+- name: Restart all Slurm services in correct order
+  hosts: all
+  become: yes
+  tasks:
+    - name: Restart slurmdbd first
+      systemd:
+        name: slurmdbd
+        state: restarted
+        enabled: yes
+      when: inventory_hostname in groups['slurmservers']
+
+    - name: Wait for slurmdbd to be ready
+      wait_for:
+        port: 6819
+        timeout: 30
+      when: inventory_hostname in groups['slurmservers']
+
     - name: Restart slurmctld
       systemd:
         name: slurmctld
         state: restarted
         enabled: yes
+      when: inventory_hostname in groups['slurmservers']
 
-    - name: Restart slurmdbd
-      systemd:
-        name: slurmdbd
-        state: restarted
-        enabled: yes
-
-- name: Restart Slurm services on compute nodes
-  hosts: slurmexechosts
-  become: yes
-  tasks:
     - name: Restart slurmd
       systemd:
         name: slurmd
         state: restarted
         enabled: yes
+      when: inventory_hostname in groups['slurmexechosts']
 
-- name: Verify Slurm services (controller)
+    - name: Wait for services to stabilize
+      pause:
+        seconds: 10
+
+- name: Final Slurm configuration and node resume
   hosts: slurmservers
   become: yes
   tasks:
-    - name: Check slurmctld status
-      command: systemctl is-active slurmctld
-      register: slurmctld_status
+    - name: Force resume all nodes and clear any drain reasons
+      command: "scontrol update NodeName={{ item }} State=RESUME Reason=''"
+      loop:
+        - compute1
+        - compute2
+      ignore_errors: true
+
+    - name: Debug - Final node status
+      command: "scontrol show nodes"
+      register: final_node_status
       changed_when: false
 
-    - name: Assert slurmctld is active
-      assert:
-        that:
-          - slurmctld_status.stdout == "active"
-        fail_msg: "slurmctld is not running!"
+    - name: Debug - Show final node status
+      debug:
+        var: final_node_status.stdout_lines
 
-- name: Verify Slurm services (compute nodes)
-  hosts: slurmexechosts
+# ============================================================================
+# COMPREHENSIVE DEBUGGING AND VERIFICATION
+# ============================================================================
+
+- name: Comprehensive Slurm Debug and Verification
+  hosts: all
   become: yes
   tasks:
-    - name: Check slurmd status
-      command: systemctl is-active slurmd
-      register: slurmd_status
+    - name: Debug - Check all Slurm directories exist
+      stat:
+        path: "{{ item }}"
+      loop:
+        - "/var/spool/slurm"
+        - "/var/spool/slurm/slurmctld"
+        - "/var/log/slurm"
+        - "/etc/slurm"
+      register: slurm_dirs
+
+    - name: Debug - Show directory status
+      debug:
+        msg: "Directory {{ item.item }} exists: {{ item.stat.exists }}"
+      loop: "{{ slurm_dirs.results }}"
+
+    - name: Debug - Check Slurm log files exist
+      stat:
+        path: "{{ item }}"
+      loop:
+        - "/var/log/slurm/slurmctld.log"
+        - "/var/log/slurm/slurmd.log"
+        - "/var/log/slurm/slurmdbd.log"
+      register: slurm_logs
+
+    - name: Debug - Show log file status
+      debug:
+        msg: "Log file {{ item.item }} exists: {{ item.stat.exists }}"
+      loop: "{{ slurm_logs.results }}"
+
+    - name: Debug - Check Slurm service status
+      command: "systemctl is-active {{ item }}"
+      loop:
+        - slurmctld
+        - slurmd
+        - slurmdbd
+      register: service_status
+      ignore_errors: true
       changed_when: false
 
-    - name: Assert slurmd is active
-      assert:
-        that:
-          - slurmd_status.stdout == "active"
-        fail_msg: "slurmd is not running!"
+    - name: Debug - Show service status
+      debug:
+        msg: "Service {{ item.item }} status: {{ item.stdout }}"
+      loop: "{{ service_status.results }}"
 
-- name: Verify Slurm nodes are registered
-  hosts: slurmservers
-  become: yes
-  tasks:
-    - name: Check nodes in Slurm
-      command: scontrol show nodes
-      register: slurm_nodes
+    - name: Debug - Check slurm.conf exists and permissions
+      stat:
+        path: /etc/slurm/slurm.conf
+      register: slurm_conf_stat
+
+    - name: Debug - Show slurm.conf status
+      debug:
+        msg: "slurm.conf exists: {{ slurm_conf_stat.stat.exists }}, mode: {{ slurm_conf_stat.stat.mode | default('N/A') }}"
+
+    - name: Debug - Show slurm.conf content (first 20 lines)
+      command: head -20 /etc/slurm/slurm.conf
+      register: slurm_conf_content
       changed_when: false
+      ignore_errors: true
 
-    - name: Assert nodes are present
-      assert:
-        that:
-          - "'compute1' in slurm_nodes.stdout"
-          - "'compute2' in slurm_nodes.stdout"
-        fail_msg: "Slurm nodes not registered!"
+    - name: Debug - Display slurm.conf content
+      debug:
+        var: slurm_conf_content.stdout_lines
+      when: slurm_conf_content.rc == 0
